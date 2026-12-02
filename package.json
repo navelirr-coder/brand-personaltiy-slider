@@ -1,0 +1,22 @@
+{
+  "name": "studio-haveli-assessment",
+  "version": "1.0.0",
+  "private": true,
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev:client": "npm --workspace=apps/client run dev",
+    "dev:admin": "npm --workspace=apps/admin run dev",
+    "build:client": "npm --workspace=apps/client run build",
+    "build:admin": "npm --workspace=apps/admin run build",
+    "typecheck:client": "npm --workspace=apps/client run typecheck",
+    "typecheck:admin": "npm --workspace=apps/admin run typecheck",
+    "test:shared": "tsc -p packages/shared/tsconfig.test.json && node --test packages/shared/.test-dist/tests/validation.test.js",
+    "local:setup": "node scripts/setup-local-supabase.mjs"
+  },
+  "devDependencies": {
+    "supabase": "^3.5.0"
+  }
+}
