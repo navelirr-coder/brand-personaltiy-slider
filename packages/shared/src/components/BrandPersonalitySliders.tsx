@@ -10,7 +10,7 @@ import type {
   SliderValuesMap,
   SpectrumKey,
 } from "../types/personality";
-import { CurrentDotIcon, IdealThumbIcon } from "./PersonalityMarkers";
+import { IdealThumbIcon } from "./PersonalityMarkers";
 import { PersonalitySliderRow } from "./PersonalitySliderRow";
 
 gsap.registerPlugin(ScrollTrigger);
@@ -21,6 +21,8 @@ interface BrandPersonalitySlidersProps {
   onChange?: (id: SpectrumKey, marker: MarkerKind, nextValue: number) => void;
   heading?: string;
   headerLeftSlot?: React.ReactNode;
+  headerRightSlot?: React.ReactNode;
+  footerRightSlot?: React.ReactNode;
   idealEditable?: boolean;
   currentEditable?: boolean;
   showValues?: boolean;
@@ -36,6 +38,8 @@ export function BrandPersonalitySliders({
   onChange,
   heading = "Personality Sliders",
   headerLeftSlot,
+  headerRightSlot,
+  footerRightSlot,
   idealEditable = true,
   currentEditable = false,
   showValues = false,
@@ -153,7 +157,7 @@ export function BrandPersonalitySliders({
       ref={sectionRef}
       aria-label={heading}
       className={`bps-section ${
-        embedded ? "bps-section--embedded py-4" : "px-5 pb-14 pt-6 sm:px-8 sm:pb-16 sm:pt-8 lg:px-12 lg:pb-20 lg:pt-8"
+        embedded ? "bps-section--embedded py-2" : "px-5 pb-14 pt-6 sm:px-8 sm:pb-16 sm:pt-8 lg:px-12 lg:pb-20 lg:pt-8"
       } flex flex-col justify-between`}
     >
       {/* Top editorial bar: heading/controls left, compact legend right */}
@@ -165,11 +169,11 @@ export function BrandPersonalitySliders({
         <div
           data-anim="header"
           className="flex flex-wrap items-center gap-5 sm:gap-7"
-          aria-label="Slider legend"
+          aria-label="Slider legend and controls"
         >
           {compareValues && (
             <div className="flex items-center gap-2">
-              <IdealThumbIcon size={17} variant="ghost" />
+              <IdealThumbIcon size={13} variant="ghost" />
               <span className="bps-legend-label text-white/60">
                 {compareLabel ?? "Baseline Ideal"}
               </span>
@@ -177,20 +181,25 @@ export function BrandPersonalitySliders({
           )}
 
           <div className="flex items-center gap-2">
-            <IdealThumbIcon size={18} />
+            <IdealThumbIcon size={13} />
             <span className="bps-legend-label">Ideal</span>
           </div>
 
-          <div className="flex items-center gap-2">
-            <CurrentDotIcon variant="legend" />
-            <span className="bps-legend-label">Current/Competitor</span>
-          </div>
+          {headerRightSlot}
         </div>
       </header>
 
       {/* Vertically stacked 12 personality slider spectrums */}
-      <div className="mx-auto my-auto w-full max-w-[960px] pt-10 sm:pt-12 lg:pt-10">
-        <div className="flex flex-col gap-3 sm:gap-2.5 md:gap-3">
+      <div
+        className={`bps-list-wrap ${
+          embedded ? "bps-list-wrap--embedded" : ""
+        }`}
+      >
+        <div
+          className={`bps-list-stack ${
+            embedded ? "bps-list-stack--embedded" : ""
+          }`}
+        >
           {spectrums.map((spectrum) => (
             <PersonalitySliderRow
               key={spectrum.id}
@@ -208,8 +217,13 @@ export function BrandPersonalitySliders({
         </div>
       </div>
 
-      {/* Subtle spacer for vertical balance matching the editorial composition */}
-      {!embedded && <div className="hidden sm:block sm:h-4" aria-hidden="true" />}
+      {footerRightSlot ? (
+        <footer className="mx-auto flex w-full max-w-[1360px] justify-end pt-6">
+          {footerRightSlot}
+        </footer>
+      ) : (
+        !embedded && <div className="hidden sm:block sm:h-4" aria-hidden="true" />
+      )}
     </section>
   );
 }

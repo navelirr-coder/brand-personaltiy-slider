@@ -145,3 +145,61 @@ export async function PATCH(
     );
   }
 }
+
+export async function DELETE(
+  _req: NextRequest,
+  context: { params: Promise<{ id: string }> }
+) {
+  const admin = await getVerifiedAdmin();
+  if (!admin) {
+    return NextResponse.json({ error: "Unauthorised." }, { status: 401 });
+  }
+
+  const { id } = await context.params;
+  if (!uuidSchema.safeParse(id).success) {
+    return NextResponse.json({ error: "Invalid business ID." }, { status: 400 });
+  }
+
+  try {
+    const supabase = getSupabaseServiceClient();
+
+    // Remove child assessment versions first so deletion succeeds regardless of FK cascade state
+    const { error: assessDeleteErr } = await supabase
+      .from("assessments")
+      .delete()
+      .eq("business_id", id);
+
+    if (assessDeleteErr) {
+      return NextResponse.json(
+        { error: "Unable to delete business assessments." },
+        { status: 500 }
+      );
+    }
+
+    const { data: deleted, error: bizDeleteErr } = await supabase
+      .from("businesses")
+      .delete()
+      .eq("id", id)
+      .select("id")
+      .maybeSingle();
+
+    if (bizDeleteErr) {
+      return NextResponse.json(
+        { error: "Unable to delete business." },
+        { status: 500 }
+      );
+    }
+
+    if (!deleted) {
+      return NextResponse.json({ error: "Business not found." }, { status: 404 });
+    }
+
+    return NextResponse.json({ ok: true, deletedId: deleted.id });
+  } catch (err) {
+    console.error("DELETE /api/businesses/[id] error:", err);
+    return NextResponse.json(
+      { error: "Failed to delete business." },
+      { status: 500 }
+    );
+  }
+}

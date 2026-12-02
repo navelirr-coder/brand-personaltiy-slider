@@ -29,8 +29,9 @@ studio-haveli-assessment/
 ## 1. Supabase Cloud Setup
 
 1. Create a new project in [Supabase](https://supabase.com).
-2. Open **SQL Editor** in your Supabase Dashboard and run the full contents of:
+2. Open **SQL Editor** in your Supabase Dashboard and run the migrations in order:
    - `supabase/migrations/001_initial_schema.sql`
+   - `supabase/migrations/002_allow_business_delete.sql`
 3. Create your private administrator user in **Authentication → Users → Add user**:
    - Enter your administrator email and strong password.
    - Optionally set `app_metadata` to `{"role": "admin"}` in User Metadata, **and/or** insert your email into `public.admin_users` using `supabase/seed/seed.sql` (update `'admin@studiohaveli.com'` to your email first).

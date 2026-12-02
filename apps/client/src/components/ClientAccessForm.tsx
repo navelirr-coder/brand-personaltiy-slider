@@ -1,10 +1,13 @@
 "use client";
 
 import React, { useState } from "react";
-import { useRouter } from "next/navigation";
+import type { ClientAssessmentSnapshot } from "@/lib/assessmentData";
 
-export function ClientAccessForm() {
-  const router = useRouter();
+interface ClientAccessFormProps {
+  onAuthenticated?: (snapshot: ClientAssessmentSnapshot) => void;
+}
+
+export function ClientAccessForm({ onAuthenticated }: ClientAccessFormProps) {
   const [businessName, setBusinessName] = useState("");
   const [pin, setPin] = useState("");
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -54,7 +57,18 @@ export function ClientAccessForm() {
         return;
       }
 
-      router.refresh();
+      const assessmentRes = await fetch("/api/assessment", {
+        cache: "no-store",
+      });
+
+      if (!assessmentRes.ok) {
+        setErrorMessage("Unable to load your assessment. Please try again.");
+        setIsSubmitting(false);
+        return;
+      }
+
+      const snapshot = (await assessmentRes.json()) as ClientAssessmentSnapshot;
+      onAuthenticated?.(snapshot);
     } catch {
       setErrorMessage("Unable to connect. Please try again.");
       setIsSubmitting(false);

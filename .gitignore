@@ -8,3 +8,5 @@ dist/
 .vercel
 .test-dist/
 questionnair*.txt
+supabase/.branches/
+supabase/.temp/

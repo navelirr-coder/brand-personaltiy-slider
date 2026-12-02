@@ -30,6 +30,6 @@ export {
   sliderValuesSchema,
 } from "./validation/assessment";
 
-export { CurrentDotIcon, IdealThumbIcon } from "./components/PersonalityMarkers";
+export { IdealThumbIcon } from "./components/PersonalityMarkers";
 export { PersonalitySliderRow } from "./components/PersonalitySliderRow";
 export { BrandPersonalitySliders } from "./components/BrandPersonalitySliders";

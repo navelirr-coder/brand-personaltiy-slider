@@ -7,7 +7,7 @@ import type {
   SliderPair,
   SpectrumKey,
 } from "../types/personality";
-import { CurrentDotIcon, IdealThumbIcon } from "./PersonalityMarkers";
+import { IdealThumbIcon } from "./PersonalityMarkers";
 
 interface PersonalitySliderRowProps {
   spectrum: PersonalitySpectrum;
@@ -204,9 +204,13 @@ export function PersonalitySliderRow({
 
   return (
     <div data-anim="row" className="flex flex-col gap-0.5">
-      <div className="grid grid-cols-2 items-center gap-x-3 gap-y-1 py-1 sm:grid-cols-[112px_minmax(0,1fr)_112px] sm:gap-x-5 sm:gap-y-0 sm:py-0 md:grid-cols-[136px_minmax(0,1fr)_136px] md:gap-x-7 lg:grid-cols-[150px_minmax(0,1fr)_150px] lg:gap-x-8">
+      <div
+        className={`bps-row-grid ${
+          showValues ? "bps-row-grid--with-values" : ""
+        }`}
+      >
         {/* Left attribute: left-aligned on mobile, right-aligned on tablet/desktop */}
-        <span className="bps-attr-label order-1 text-left sm:text-right">
+        <span className="bps-attr-label bps-row-left">
           {spectrum.leftLabel}
         </span>
 
@@ -217,7 +221,7 @@ export function PersonalitySliderRow({
           onPointerMove={handleTrackPointerMove}
           onPointerUp={handleTrackPointerUp}
           onPointerCancel={handleTrackPointerUp}
-          className={`bps-track-surface order-3 col-span-2 sm:order-2 sm:col-span-1 ${
+          className={`bps-track-surface bps-row-track ${
             anyEditable
               ? "bps-track-surface--interactive"
               : "bps-track-surface--locked"
@@ -283,7 +287,7 @@ export function PersonalitySliderRow({
               aria-hidden="true"
             >
               <span className="bps-marker-visual">
-                <IdealThumbIcon size={16} variant="ghost" />
+                <IdealThumbIcon size={13} variant="ghost" />
               </span>
             </div>
           )}
@@ -317,68 +321,30 @@ export function PersonalitySliderRow({
           >
             <span className="bps-marker-value">{idealRounded}</span>
             <span data-anim="marker" className="bps-marker-visual">
-              <IdealThumbIcon size={17} />
-            </span>
-          </button>
-
-          {/* Current / Competitor (red circular dot) marker */}
-          <button
-            type="button"
-            role="slider"
-            aria-label={`${spectrum.leftLabel} to ${spectrum.rightLabel} — Current or Competitor`}
-            aria-valuemin={0}
-            aria-valuemax={100}
-            aria-valuenow={currentRounded}
-            aria-readonly={!currentEditable}
-            aria-valuetext={`${currentRounded} out of 100 (${spectrum.leftLabel} to ${spectrum.rightLabel})`}
-            data-dragging={draggingMarker === "current"}
-            style={{
-              left: `${values.current}%`,
-              zIndex: currentZIndex,
-              width: isOverlapping ? "15px" : "30px",
-              height: isOverlapping ? "15px" : "30px",
-            }}
-            onPointerDown={(e) => handleMarkerPointerDown("current", e)}
-            onPointerMove={(e) => handleMarkerPointerMove("current", e)}
-            onPointerUp={handleMarkerPointerUp}
-            onPointerCancel={handleMarkerPointerUp}
-            onKeyDown={(e) => handleKeyDown("current", values.current, e)}
-            onFocus={() => setActiveMarker("current")}
-            className={`bps-marker-hit ${
-              currentEditable
-                ? "bps-marker-hit--editable"
-                : "bps-marker-hit--readonly"
-            }`}
-          >
-            <span className="bps-marker-value">{currentRounded}</span>
-            <span data-anim="marker" className="bps-marker-visual">
-              <CurrentDotIcon variant="marker" />
+              <IdealThumbIcon size={13} />
             </span>
           </button>
         </div>
 
         {/* Right attribute: right-aligned on mobile, left-aligned on tablet/desktop */}
-        <span className="bps-attr-label order-2 text-right sm:order-3 sm:text-left">
+        <span className="bps-attr-label bps-row-right">
           {spectrum.rightLabel}
         </span>
-      </div>
 
-      {/* Exact saved numerical values (shown in admin assessment & comparison views) */}
-      {showValues && (
-        <div className="bps-numeric-readout flex items-center justify-center gap-4 pb-1">
-          {hasComparison && compareRounded !== null && delta !== null ? (
-            <span>
-              Baseline {compareRounded} → Selected {idealRounded} (
-              {delta > 0 ? `+${delta}` : delta}) · Current/Competitor{" "}
-              {currentRounded}
-            </span>
-          ) : (
-            <span>
-              Ideal {idealRounded} · Current/Competitor {currentRounded}
-            </span>
-          )}
-        </div>
-      )}
+        {/* Exact saved numerical values placed inline on desktop so all 12 rows fit without scrolling */}
+        {showValues && (
+          <div className="bps-numeric-readout order-4 col-span-2 text-right sm:col-span-3 sm:text-right lg:col-span-1">
+            {hasComparison && compareRounded !== null && delta !== null ? (
+              <span>
+                {compareRounded} → {idealRounded} (
+                {delta > 0 ? `+${delta}` : delta})
+              </span>
+            ) : (
+              <span>Ideal {idealRounded}</span>
+            )}
+          </div>
+        )}
+      </div>
     </div>
   );
 }

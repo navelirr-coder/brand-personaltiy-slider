@@ -64,7 +64,10 @@ test("validates client login credentials", () => {
 test("validates and enforces 0-100 bounds on all 12 slider spectrums", () => {
   const defaults = createDefaultSliderValues();
   const parsed = parseSliderValues(defaults);
-  assert.equal(parsed.elite_mass_appeal.ideal, 47);
+  assert.equal(parsed.elite_mass_appeal.ideal, 50);
+  for (const spectrum of PERSONALITY_SPECTRUMS) {
+    assert.equal(parsed[spectrum.id].ideal, 50);
+  }
 
   const outOfRange = structuredClone(defaults);
   outOfRange.elite_mass_appeal.ideal = 105;

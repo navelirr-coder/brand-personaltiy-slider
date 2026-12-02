@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@source "../../../../packages/shared/src";
 @import "../../../../packages/shared/src/styles/sliders.css";
 
 *,

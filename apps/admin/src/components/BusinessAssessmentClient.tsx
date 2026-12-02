@@ -5,17 +5,14 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   BrandPersonalitySliders,
-  PERSONALITY_SPECTRUMS,
   createDefaultSliderValues,
   type AssessmentRecord,
   type BusinessSummary,
-  type MarkerKind,
-  type ReferenceValuesMap,
   type SliderValuesMap,
-  type SpectrumKey,
 } from "@studio-haveli/shared";
 import { createSupabaseBrowserClient } from "@/lib/supabaseBrowser";
 import { formatDateTime } from "@/lib/dateFormat";
+import { downloadBusinessSliderSnapshot } from "@/lib/exportSliderSnapshot";
 import type { BusinessDetailPayload } from "@/lib/adminData";
 
 interface BusinessAssessmentClientProps {
@@ -24,19 +21,6 @@ interface BusinessAssessmentClientProps {
 
 function generateRandomFourDigitPin(): string {
   return String(Math.floor(1000 + Math.random() * 9000));
-}
-
-function applyReferenceToSliderValues(
-  base: SliderValuesMap,
-  refValues: ReferenceValuesMap
-): SliderValuesMap {
-  return PERSONALITY_SPECTRUMS.reduce<SliderValuesMap>((acc, item) => {
-    acc[item.id] = {
-      ideal: base[item.id].ideal,
-      current: refValues[item.id],
-    };
-    return acc;
-  }, {} as SliderValuesMap);
 }
 
 export function BusinessAssessmentClient({
@@ -61,13 +45,6 @@ export function BusinessAssessmentClient({
     initialDetail.assessments[1]?.id ?? null
   );
 
-  // Reference position editing state (Current/Competitor red dots)
-  const [isEditingReference, setIsEditingReference] = useState(false);
-  const [draftReference, setDraftReference] = useState<ReferenceValuesMap>(
-    initialDetail.business.reference_values
-  );
-  const [isSavingReference, setIsSavingReference] = useState(false);
-
   // Business management controls (Active toggle + Reset PIN)
   const [isTogglingActive, setIsTogglingActive] = useState(false);
   const [showResetPin, setShowResetPin] = useState(false);
@@ -76,6 +53,9 @@ export function BusinessAssessmentClient({
   );
   const [isResettingPin, setIsResettingPin] = useState(false);
   const [revealedNewPin, setRevealedNewPin] = useState<string | null>(null);
+  const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+  const [isDeletingBusiness, setIsDeletingBusiness] = useState(false);
+  const [isExporting, setIsExporting] = useState(false);
   const [actionMessage, setActionMessage] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
 
@@ -152,76 +132,10 @@ export function BusinessAssessmentClient({
   }, [assessments, baselineVersionId, compareEnabled]);
 
   const displayedValues: SliderValuesMap = useMemo(() => {
-    const base = selectedAssessment
+    return selectedAssessment
       ? selectedAssessment.slider_values
       : createDefaultSliderValues(business.reference_values);
-
-    if (isEditingReference) {
-      return applyReferenceToSliderValues(base, draftReference);
-    }
-
-    return base;
-  }, [
-    business.reference_values,
-    draftReference,
-    isEditingReference,
-    selectedAssessment,
-  ]);
-
-  const handleReferenceSliderChange = useCallback(
-    (id: SpectrumKey, marker: MarkerKind, nextValue: number) => {
-      if (!isEditingReference || marker !== "current") return;
-      setDraftReference((prev) => ({
-        ...prev,
-        [id]: nextValue,
-      }));
-    },
-    [isEditingReference]
-  );
-
-  const handleSaveReference = async () => {
-    if (isSavingReference) return;
-    setIsSavingReference(true);
-    setActionError(null);
-    setActionMessage(null);
-
-    try {
-      const response = await fetch(`/api/businesses/${business.id}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          action: "update_reference",
-          referenceValues: draftReference,
-        }),
-      });
-
-      const data = (await response.json().catch(() => null)) as {
-        ok?: boolean;
-        referenceValues?: ReferenceValuesMap;
-        error?: string;
-      } | null;
-
-      if (!response.ok || !data?.ok || !data.referenceValues) {
-        setActionError(
-          data?.error ?? "Unable to update reference positions."
-        );
-        return;
-      }
-
-      setBusiness((prev) => ({
-        ...prev,
-        reference_values: data.referenceValues!,
-      }));
-      setIsEditingReference(false);
-      setActionMessage(
-        "Current/Competitor reference positions updated for upcoming client saves."
-      );
-    } catch {
-      setActionError("Network error while updating reference positions.");
-    } finally {
-      setIsSavingReference(false);
-    }
-  };
+  }, [business.reference_values, selectedAssessment]);
 
   const handleToggleActive = async () => {
     if (isTogglingActive) return;
@@ -313,11 +227,57 @@ export function BusinessAssessmentClient({
     }
   };
 
+  const handleDeleteBusiness = async () => {
+    if (isDeletingBusiness) return;
+    setIsDeletingBusiness(true);
+    setActionError(null);
+    setActionMessage(null);
+
+    try {
+      const response = await fetch(`/api/businesses/${business.id}`, {
+        method: "DELETE",
+      });
+      const data = (await response.json().catch(() => null)) as {
+        ok?: boolean;
+        error?: string;
+      } | null;
+
+      if (!response.ok || !data?.ok) {
+        setActionError(data?.error ?? "Unable to delete business.");
+        setIsDeletingBusiness(false);
+        return;
+      }
+
+      router.push("/");
+      router.refresh();
+    } catch {
+      setActionError("Network error while deleting business.");
+      setIsDeletingBusiness(false);
+    }
+  };
+
+  const handleSaveSnapshot = async () => {
+    if (isExporting) return;
+    setIsExporting(true);
+    setActionError(null);
+    try {
+      await downloadBusinessSliderSnapshot({
+        business,
+        assessment: selectedAssessment,
+        compareAssessment: baselineAssessment,
+      });
+    } catch {
+      setActionError("Could not generate snapshot download.");
+    } finally {
+      setIsExporting(false);
+    }
+  };
+
   return (
-    <main className="min-h-dvh w-full bg-black px-8 py-8 text-[#ececec] lg:px-14">
+    <main className="min-h-dvh w-full bg-black px-6 py-4 text-[#ececec] lg:px-12">
       <div className="mx-auto w-full max-w-[1160px]">
-        {/* Top bar */}
-        <header className="flex flex-wrap items-center justify-between gap-4 border-b border-white/10 pb-5">
+        {/* Compact Top Bar */}
+        <header className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 pb-3">
           <Link
             href="/"
             className="text-[11.5px] text-[#9e9e9e] transition-colors hover:text-white"
@@ -325,11 +285,20 @@ export function BusinessAssessmentClient({
             ← Brand Assessments
           </Link>
 
-          <div className="flex flex-wrap items-center gap-3">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <button
+              type="button"
+              onClick={() => void handleSaveSnapshot()}
+              disabled={isExporting}
+              className="border border-[#16a34a]/70 bg-[#16a34a]/15 px-3 py-1 text-[11px] text-[#4ade80] transition-colors hover:bg-[#16a34a] hover:text-black disabled:opacity-40"
+            >
+              {isExporting ? "Saving..." : "Save"}
+            </button>
+
             <button
               type="button"
               onClick={() => void refreshDetail()}
-              className="border border-white/20 px-3 py-1 text-[11px] text-white/75 transition-colors hover:border-white/60 hover:text-white"
+              className="border border-white/20 px-2.5 py-1 text-[11px] text-white/75 transition-colors hover:border-white/60 hover:text-white"
             >
               Refresh
             </button>
@@ -340,7 +309,7 @@ export function BusinessAssessmentClient({
                 setShowResetPin((prev) => !prev);
                 setActionError(null);
               }}
-              className="border border-white/20 px-3 py-1 text-[11px] text-white/75 transition-colors hover:border-white/60 hover:text-white"
+              className="border border-white/20 px-2.5 py-1 text-[11px] text-white/75 transition-colors hover:border-white/60 hover:text-white"
             >
               Reset PIN
             </button>
@@ -349,7 +318,7 @@ export function BusinessAssessmentClient({
               type="button"
               onClick={handleToggleActive}
               disabled={isTogglingActive}
-              className={`border px-3 py-1 text-[11px] transition-colors ${
+              className={`border px-2.5 py-1 text-[11px] transition-colors ${
                 business.is_active
                   ? "border-white/20 text-white/75 hover:border-[#ef4444]/70 hover:text-[#ef4444]"
                   : "border-[#16a34a]/60 text-[#4ade80] hover:border-[#4ade80]"
@@ -361,18 +330,29 @@ export function BusinessAssessmentClient({
                   ? "Deactivate Access"
                   : "Reactivate Access"}
             </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setShowDeleteConfirm((prev) => !prev);
+                setActionError(null);
+              }}
+              className="border border-white/20 px-2.5 py-1 text-[11px] text-white/75 transition-colors hover:border-[#ef4444]/70 hover:text-[#ef4444]"
+            >
+              Delete Business
+            </button>
           </div>
         </header>
 
-        {/* Business Metadata */}
-        <section className="mt-8 border-b border-white/10 pb-6">
-          <div className="flex flex-wrap items-center justify-between gap-4">
+        {/* Compact Business Metadata strip */}
+        <section className="mt-3 border-b border-white/10 pb-3">
+          <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-2">
             <div className="flex items-center gap-3">
-              <h1 className="text-[22px] font-normal tracking-[-0.01em] text-[#ececec]">
+              <h1 className="text-[19px] font-normal tracking-[-0.01em] text-[#ececec]">
                 {business.business_name}
               </h1>
               <span
-                className={`border px-2 py-0.5 text-[10.5px] ${
+                className={`border px-2 py-0.5 text-[10px] ${
                   business.is_active
                     ? "border-[#16a34a]/40 text-[#4ade80]"
                     : "border-white/15 text-white/40"
@@ -381,37 +361,69 @@ export function BusinessAssessmentClient({
                 {business.is_active ? "Active" : "Inactive"}
               </span>
             </div>
+
+            <dl className="flex flex-wrap items-center gap-x-5 gap-y-1 text-[11px]">
+              <div className="flex items-center gap-1.5">
+                <dt className="text-[#9e9e9e]">Registered:</dt>
+                <dd className="text-[#ececec]">
+                  {formatDateTime(business.created_at)}
+                </dd>
+              </div>
+
+              <div className="flex items-center gap-1.5">
+                <dt className="text-[#9e9e9e]">First:</dt>
+                <dd className="text-[#ececec]">
+                  {formatDateTime(business.first_submitted_at)}
+                </dd>
+              </div>
+
+              <div className="flex items-center gap-1.5">
+                <dt className="text-[#9e9e9e]">Updated:</dt>
+                <dd className="text-[#ececec]">
+                  {formatDateTime(business.last_updated)}
+                </dd>
+              </div>
+
+              <div className="flex items-center gap-1.5">
+                <dt className="text-[#9e9e9e]">Versions:</dt>
+                <dd className="font-mono text-[#ececec]">
+                  {assessments.length}
+                </dd>
+              </div>
+            </dl>
           </div>
 
-          <dl className="mt-5 grid grid-cols-2 gap-4 text-[11.5px] sm:grid-cols-4">
-            <div>
-              <dt className="text-[#9e9e9e]">Registered</dt>
-              <dd className="mt-1 text-[#ececec]">
-                {formatDateTime(business.created_at)}
-              </dd>
-            </div>
+          {showDeleteConfirm && (
+            <div className="mt-5 flex flex-wrap items-center justify-between gap-4 border border-[#ef4444]/40 bg-[#ef4444]/10 p-4 text-[12px]">
+              <span>
+                Permanently delete{" "}
+                <strong className="font-medium text-white">
+                  {business.business_name}
+                </strong>{" "}
+                and all {assessments.length} saved assessment version
+                {assessments.length === 1 ? "" : "s"}?
+              </span>
 
-            <div>
-              <dt className="text-[#9e9e9e]">First Submission</dt>
-              <dd className="mt-1 text-[#ececec]">
-                {formatDateTime(business.first_submitted_at)}
-              </dd>
+              <div className="flex items-center gap-3">
+                <button
+                  type="button"
+                  onClick={handleDeleteBusiness}
+                  disabled={isDeletingBusiness}
+                  className="border border-[#ef4444] bg-[#ef4444] px-3 py-1 text-[11px] text-white transition-opacity hover:opacity-90 disabled:opacity-40"
+                >
+                  {isDeletingBusiness ? "Deleting..." : "Confirm Delete"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowDeleteConfirm(false)}
+                  disabled={isDeletingBusiness}
+                  className="text-[11px] text-white/65 hover:text-white"
+                >
+                  Cancel
+                </button>
+              </div>
             </div>
-
-            <div>
-              <dt className="text-[#9e9e9e]">Last Updated</dt>
-              <dd className="mt-1 text-[#ececec]">
-                {formatDateTime(business.last_updated)}
-              </dd>
-            </div>
-
-            <div>
-              <dt className="text-[#9e9e9e]">Saved Versions</dt>
-              <dd className="mt-1 font-mono text-[#ececec]">
-                {assessments.length}
-              </dd>
-            </div>
-          </dl>
+          )}
 
           {/* Reset PIN inline form */}
           {showResetPin && (
@@ -504,8 +516,8 @@ export function BusinessAssessmentClient({
           )}
         </section>
 
-        {/* Assessment Toolbar: Selected Version, Comparison & Reference Position Config */}
-        <section className="mt-6 flex flex-wrap items-center justify-between gap-4">
+        {/* Assessment Toolbar: Selected Version & Comparison */}
+        <section className="mt-3 flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-4 text-[11.5px]">
             {selectedAssessment ? (
               <span className="text-[#ececec]">
@@ -519,8 +531,7 @@ export function BusinessAssessmentClient({
               </span>
             ) : (
               <span className="text-[#9e9e9e]">
-                No client submissions yet — previewing initial defaults and
-                configured reference positions.
+                No client submissions yet — previewing default Ideal positions.
               </span>
             )}
           </div>
@@ -532,7 +543,6 @@ export function BusinessAssessmentClient({
                   type="button"
                   onClick={() => {
                     setCompareEnabled((prev) => !prev);
-                    setIsEditingReference(false);
                   }}
                   className={`border px-3 py-1 text-[11px] transition-colors ${
                     compareEnabled
@@ -562,58 +572,15 @@ export function BusinessAssessmentClient({
                 )}
               </div>
             )}
-
-            {!compareEnabled && (
-              <>
-                {!isEditingReference ? (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setDraftReference(business.reference_values);
-                      setIsEditingReference(true);
-                      setActionMessage(null);
-                      setActionError(null);
-                    }}
-                    className="border border-white/20 px-3 py-1 text-[11px] text-white/75 transition-colors hover:border-white/60 hover:text-white"
-                  >
-                    Configure Reference Positions
-                  </button>
-                ) : (
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={handleSaveReference}
-                      disabled={isSavingReference}
-                      className="border border-[#ef3b3b]/70 bg-[#ef3b3b]/15 px-3 py-1 text-[11px] text-white hover:bg-[#ef3b3b]/30 disabled:opacity-40"
-                    >
-                      {isSavingReference
-                        ? "Saving Reference..."
-                        : "Save Reference Positions"}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setDraftReference(business.reference_values);
-                        setIsEditingReference(false);
-                      }}
-                      className="px-2 py-1 text-[11px] text-white/55 hover:text-white"
-                    >
-                      Cancel
-                    </button>
-                  </div>
-                )}
-              </>
-            )}
           </div>
         </section>
 
         {/* Exact Brand Personality Slider Visualization (Read-only by default) */}
-        <div className="mt-4 border-b border-white/10 pb-8">
+        <div className="mt-2 border-b border-white/10 pb-4">
           <BrandPersonalitySliders
             values={displayedValues}
-            onChange={handleReferenceSliderChange}
             idealEditable={false}
-            currentEditable={isEditingReference}
+            currentEditable={false}
             showValues={true}
             compareValues={
               baselineAssessment ? baselineAssessment.slider_values : null
